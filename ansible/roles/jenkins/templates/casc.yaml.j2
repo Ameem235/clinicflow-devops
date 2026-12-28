@@ -31,6 +31,9 @@ unclassified:
     url: "http://{{ public_ip }}:8080/"
   timestamper:
     allPipelines: true
+  gitHubConfiguration:
+    # anonymous GitHub API access: only throttle when the hourly quota is actually used up
+    apiRateLimitChecker: ThrottleOnOver
 
 credentials:
   system:
