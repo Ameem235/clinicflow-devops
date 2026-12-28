@@ -1,7 +1,7 @@
 # Shared settings for every server.
 project_name: clinicflow
 repo_url: "https://github.com/{{ github_user }}/clinicflow-devops.git"
-github_user: CHANGE_ME
+github_user: Ameem235
 dockerhub_user: CHANGE_ME
 image_tag: latest
 timezone: Asia/Karachi
