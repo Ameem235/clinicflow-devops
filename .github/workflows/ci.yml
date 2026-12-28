@@ -40,7 +40,7 @@ jobs:
           terraform init -backend=false
           terraform validate
       - name: Trivy config scan (Dockerfiles, K8s, Terraform)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
@@ -60,14 +60,14 @@ jobs:
           docker build -t ci/clinicflow-backend:$IMAGE_TAG backend
           docker build -t ci/clinicflow-frontend:$IMAGE_TAG frontend
       - name: Trivy - fail on CRITICAL (backend)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ci/clinicflow-backend:${{ github.sha }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
       - name: Trivy - fail on CRITICAL (frontend)
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ci/clinicflow-frontend:${{ github.sha }}
           severity: CRITICAL
