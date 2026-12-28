@@ -2,7 +2,7 @@
 project_name: clinicflow
 repo_url: "https://github.com/{{ github_user }}/clinicflow-devops.git"
 github_user: Ameem235
-dockerhub_user: CHANGE_ME
+dockerhub_user: ameeeem
 image_tag: latest
 timezone: Asia/Karachi
 swap_size_mb: 2048
