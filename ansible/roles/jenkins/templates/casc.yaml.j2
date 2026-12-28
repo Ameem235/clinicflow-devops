@@ -45,6 +45,12 @@ credentials:
               description: "Docker Hub push token"
               username: "{{ dockerhub_user }}"
               password: "${DOCKERHUB_TOKEN:-not-set}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "github"
+              description: "GitHub read-only token (branch/PR discovery, 5000 API calls/hour)"
+              username: "{{ github_user }}"
+              password: "${GITHUB_TOKEN:-not-set}"
           - string:
               scope: GLOBAL
               id: "sonar-token"
@@ -61,6 +67,7 @@ jobs:
             source {
               github {
                 id('clinicflow-github')
+                credentialsId('github')
                 repoOwner('{{ github_user }}')
                 repository('clinicflow-devops')
                 repositoryUrl('https://github.com/{{ github_user }}/clinicflow-devops')
