@@ -21,6 +21,17 @@ Architecture diagram: [docs/architecture.md](docs/architecture.md)
 
 ---
 
+## Live environment
+
+| What | URL |
+|---|---|
+| ClinicFlow (EC2 app server) | http://51.20.70.104 |
+| ClinicFlow (Kubernetes) | http://13.61.5.143:30080 |
+| Jenkins | http://13.61.5.143:8080 |
+| SonarQube | http://13.61.5.143:9000 |
+| Grafana | http://51.20.81.243:3000 |
+| Prometheus | http://51.20.81.243:9090 |
+
 ## Where each module of the brief lives
 
 | # | Module | Tools | Files |
