@@ -1,0 +1,51 @@
+# Base setup for every server: packages, timezone, swap, disk growth, kernel settings.
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, git, unzip, jq, python3-pip, cloud-guest-utils, htop]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Grow the root partition if the EBS volume was enlarged
+  ansible.builtin.shell: |
+    set -e
+    ROOT=$(lsblk -lno NAME,MOUNTPOINT | awk '$2=="/"{print $1}')
+    DISK=$(lsblk -no PKNAME /dev/$ROOT)
+    PART=$(cat /sys/class/block/$ROOT/partition)
+    OUT=$(growpart /dev/$DISK $PART 2>&1) && { resize2fs /dev/$ROOT; echo GROWN; } || echo "$OUT"
+  args:
+    executable: /bin/bash
+  register: grow
+  changed_when: "'GROWN' in grow.stdout"
+
+- name: Create swap file
+  ansible.builtin.command: "fallocate -l {{ swap_size_mb }}M /swapfile"
+  args:
+    creates: /swapfile
+  register: swapfile
+
+- name: Format and enable swap
+  ansible.builtin.shell: chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  when: swapfile.changed
+
+- name: Keep swap after reboot
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Kernel settings (SonarQube/Elasticsearch needs a high map count)
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+  loop:
+    - { name: vm.max_map_count, value: "524288" }
+    - { name: fs.file-max, value: "131072" }
+    - { name: vm.swappiness, value: "10" }

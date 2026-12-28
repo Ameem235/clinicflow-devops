@@ -1,0 +1,3 @@
+minikube_memory: 2200
+minikube_cpus: 2
+k8s_public_port: 30080

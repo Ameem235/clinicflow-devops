@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicFlow · Book your doctor</title>
+  <meta name="description" content="ClinicFlow - book clinic appointments online, manage doctor schedules and track clinic performance.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M13 7h6v6h6v6h-6v6h-6v-6H7v-6h6z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand" data-testid="brand">
+      <span class="brand-mark" aria-hidden="true">+</span> ClinicFlow
+    </a>
+    <nav id="nav" class="nav" aria-label="Main"></nav>
+  </header>
+
+  <main id="view" class="container" tabindex="-1">
+    <p class="muted">Loading…</p>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="footer">
+    ClinicFlow · Appointment booking for clinics · <span id="version"></span>
+  </footer>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+groups:
+  - name: clinicflow-availability
+    rules:
+      - alert: ClinicFlowDown
+        expr: probe_success{job="blackbox-http"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "ClinicFlow endpoint {{ $labels.instance }} is down"
+          description: "The HTTP probe has failed for more than 1 minute."
+
+      - alert: BackendTargetDown
+        expr: up{job="clinicflow-backend"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Prometheus cannot scrape the ClinicFlow API"
+
+      - alert: DatabaseUnreachable
+        expr: clinicflow_db_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "The API cannot reach MySQL"
+
+      - alert: ServerDown
+        expr: up{job="node"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Server {{ $labels.server }} is not reporting metrics"
+
+  - name: clinicflow-performance
+    rules:
+      - alert: HighCPU
+        expr: 100 - (avg by (server) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 80
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "High CPU on {{ $labels.server }} ({{ $value | printf \"%.0f\" }}%)"
+
+      - alert: HighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Memory above 90% on {{ $labels.server }}"
+
+      - alert: DiskAlmostFull
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) * 100 > 85
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Disk above 85% on {{ $labels.server }}"
+
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{job="clinicflow-backend",status=~"5.."}[5m])) / sum(rate(http_requests_total{job="clinicflow-backend"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5% of API requests are failing"
+
+      - alert: SlowResponses
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="clinicflow-backend"}[5m]))) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "95th percentile API response time is above 1 second"

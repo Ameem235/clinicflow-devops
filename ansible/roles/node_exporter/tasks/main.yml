@@ -1,0 +1,11 @@
+# Host metrics (CPU, memory, disk, network) for Prometheus.
+- name: node-exporter container
+  community.docker.docker_container:
+    name: node-exporter
+    image: "prom/node-exporter:v{{ node_exporter_version }}"
+    restart_policy: unless-stopped
+    network_mode: host
+    pid_mode: host
+    command: ["--path.rootfs=/host", "--web.listen-address=:9100"]
+    volumes:
+      - "/:/host:ro,rslave"

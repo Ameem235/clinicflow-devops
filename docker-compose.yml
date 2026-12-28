@@ -1,0 +1,73 @@
+# Runs all three tiers together.
+#   Local build:  docker compose up -d --build
+#   From Docker Hub (app server): DOCKERHUB_USER=... IMAGE_TAG=... docker compose up -d --no-build
+name: clinicflow
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${DB_NAME:-clinicflow}
+      MYSQL_USER: ${DB_USER:-clinicflow}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      TZ: ${TZ:-UTC}
+    command: ["--innodb-buffer-pool-size=128M", "--performance-schema=OFF"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [backend]
+
+  backend:
+    image: ${DOCKERHUB_USER:-local}/clinicflow-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-clinicflow}
+      DB_USER: ${DB_USER:-clinicflow}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      TZ: ${TZ:-UTC}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-Admin@12345}
+      DEMO_DOCTOR_PASSWORD: ${DEMO_DOCTOR_PASSWORD:-Doctor@12345}
+      DEMO_PATIENT_PASSWORD: ${DEMO_PATIENT_PASSWORD:-Patient@12345}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # metrics/API port, reachable by Prometheus on the monitoring server
+      - "${BACKEND_PORT:-5000}:5000"
+    networks: [backend, frontend]
+
+  frontend:
+    image: ${DOCKERHUB_USER:-local}/clinicflow-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: ${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:5000
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    networks: [frontend]
+
+volumes:
+  db-data:
+
+networks:
+  backend:
+  frontend:

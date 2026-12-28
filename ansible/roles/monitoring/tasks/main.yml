@@ -1,0 +1,43 @@
+# Monitoring server: Prometheus + Alertmanager + Blackbox exporter + Grafana.
+# Runs on its own server so it keeps working when the pipeline or the app fails.
+- name: Monitoring folders
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: ["", prometheus, alertmanager, blackbox, grafana/provisioning/datasources, grafana/provisioning/dashboards, grafana/dashboards]
+
+- name: Prometheus config (targets come from the Terraform inventory)
+  ansible.builtin.template:
+    src: "{{ repo_root }}/monitoring/prometheus/prometheus.yml.j2"
+    dest: "{{ monitoring_dir }}/prometheus/prometheus.yml"
+    mode: "0644"
+  notify: reload prometheus
+
+- name: Static monitoring files
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/monitoring/{{ item }}"
+    dest: "{{ monitoring_dir }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - docker-compose.yml
+    - prometheus/alert.rules.yml
+    - alertmanager/alertmanager.yml
+    - blackbox/blackbox.yml
+    - grafana/provisioning/datasources/prometheus.yml
+    - grafana/provisioning/dashboards/dashboards.yml
+    - grafana/dashboards/clinicflow-overview.json
+  notify: reload prometheus
+
+- name: Generate the Grafana admin password once
+  ansible.builtin.shell: |
+    f={{ monitoring_dir }}/.env
+    [ -f "$f" ] || (umask 077; echo "GF_SECURITY_ADMIN_PASSWORD=$(openssl rand -base64 18 | tr -d '/+=')" > "$f"; echo created)
+  register: gf
+  changed_when: "'created' in gf.stdout"
+
+- name: Start the monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: present
+    pull: missing

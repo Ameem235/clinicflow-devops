@@ -1,0 +1,65 @@
+# Command-line tools on the control server: Terraform, kubectl, minikube, Trivy, Ansible collections.
+- name: Look up the latest Terraform version
+  ansible.builtin.uri:
+    url: https://checkpoint-api.hashicorp.com/v1/check/terraform
+    return_content: true
+  register: tf_latest
+
+- name: Check installed Terraform version
+  ansible.builtin.command: terraform version -json
+  register: tf_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install Terraform {{ tf_latest.json.current_version }}
+  ansible.builtin.unarchive:
+    src: "https://releases.hashicorp.com/terraform/{{ tf_latest.json.current_version }}/terraform_{{ tf_latest.json.current_version }}_linux_amd64.zip"
+    dest: /usr/local/bin
+    remote_src: true
+    include: [terraform]
+    mode: "0755"
+  when: tf_installed.rc != 0 or (tf_installed.stdout | from_json).terraform_version != tf_latest.json.current_version
+
+- name: Look up the stable kubectl version
+  ansible.builtin.uri:
+    url: https://dl.k8s.io/release/stable.txt
+    return_content: true
+  register: k8s_stable
+
+- name: Install kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ k8s_stable.content | trim }}/bin/linux/amd64/kubectl"
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+
+- name: Install minikube
+  ansible.builtin.get_url:
+    url: https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+    dest: /usr/local/bin/minikube
+    mode: "0755"
+
+- name: Install Trivy (apt repo)
+  block:
+    - name: Trivy signing key
+      ansible.builtin.get_url:
+        url: https://aquasecurity.github.io/trivy-repo/deb/public.key
+        dest: /etc/apt/keyrings/trivy.asc
+        mode: "0644"
+    - name: Trivy apt source
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/trivy.list
+        content: "deb [signed-by=/etc/apt/keyrings/trivy.asc] https://aquasecurity.github.io/trivy-repo/deb generic main\n"
+        mode: "0644"
+    - name: Install trivy
+      ansible.builtin.apt:
+        name: trivy
+        update_cache: true
+
+- name: SSH key the control server uses for the Terraform-created servers
+  community.crypto.openssh_keypair:
+    path: "/home/{{ control_user }}/.ssh/clinicflow"
+    type: ed25519
+    owner: "{{ control_user }}"
+    group: "{{ control_user }}"
+    comment: clinicflow-control
+  become: true

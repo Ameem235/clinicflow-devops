@@ -1,0 +1,50 @@
+# CI/CD stack on the control server: Jenkins + SonarQube (+ its PostgreSQL).
+name: cicd
+
+services:
+  jenkins:
+    build: ./jenkins
+    image: clinicflow/jenkins:local
+    restart: unless-stopped
+    network_mode: host          # reaches minikube, SonarQube and the Docker daemon like the host does
+    env_file: jenkins.env
+    group_add:
+      - "{{ docker_gid }}"
+    volumes:
+      # same path inside and outside, so `docker run -v $WORKSPACE:...` works
+      - /var/jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  sonarqube:
+    image: sonarqube:community
+    restart: unless-stopped
+    depends_on: [sonar-db]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: "{{ sonar_db_password }}"
+      SONAR_SEARCH_JAVAADDITIONALOPTS: "-Xms512m -Xmx512m"
+      SONAR_WEB_JAVAADDITIONALOPTS: "-Xmx512m"
+      SONAR_CE_JAVAADDITIONALOPTS: "-Xmx512m"
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+
+  sonar-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: "{{ sonar_db_password }}"
+      POSTGRES_DB: sonar
+    volumes:
+      - sonar-db:/var/lib/postgresql/data
+
+volumes:
+  sonar-data:
+  sonar-extensions:
+  sonar-logs:
+  sonar-db:

@@ -1,0 +1,75 @@
+# Jenkins Configuration as Code - written by Ansible, nothing is clicked in the UI.
+# Secrets come from /opt/cicd/jenkins.env, which you fill in on the server.
+jenkins:
+  systemMessage: "ClinicFlow CI/CD - configured by Ansible and Jenkins Configuration as Code"
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          name: "Jenkins Admin"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: DOCKERHUB_USER
+            value: "{{ dockerhub_user }}"
+          - key: SONAR_HOST_URL
+            value: "http://localhost:9000"
+          - key: KUBECONFIG
+            value: "/var/jenkins_home/.kube/config"
+          - key: ANSIBLE_HOST_KEY_CHECKING
+            value: "False"
+
+unclassified:
+  location:
+    url: "http://{{ public_ip }}:8080/"
+  timestamper:
+    allPipelines: true
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "dockerhub"
+              description: "Docker Hub push token"
+              username: "{{ dockerhub_user }}"
+              password: "${DOCKERHUB_TOKEN:-not-set}"
+          - string:
+              scope: GLOBAL
+              id: "sonar-token"
+              description: "SonarQube analysis token"
+              secret: "${SONAR_TOKEN:-not-set}"
+
+jobs:
+  - script: >
+      multibranchPipelineJob('clinicflow') {
+        displayName('ClinicFlow')
+        description('Build, test, scan and deploy ClinicFlow on every push and pull request')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('clinicflow-github')
+                repoOwner('{{ github_user }}')
+                repository('clinicflow-devops')
+                repositoryUrl('https://github.com/{{ github_user }}/clinicflow-devops')
+                configuredByUrl(true)
+                traits {
+                  gitHubBranchDiscovery { strategyId(1) }
+                  gitHubPullRequestDiscovery { strategyId(1) }
+                }
+              }
+            }
+          }
+        }
+        orphanedItemStrategy { discardOldItems { numToKeep(10) } }
+        triggers { periodicFolderTrigger { interval('5m') } }
+      }

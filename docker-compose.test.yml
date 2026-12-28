@@ -1,0 +1,16 @@
+# Overlay used by CI: no host ports (tests talk to the stack on its own network)
+# and a Selenium Grid browser for the Pylenium tests.
+#   docker compose -p cf-test -f docker-compose.yml -f docker-compose.test.yml up -d
+services:
+  backend:
+    ports: !reset []
+  frontend:
+    ports: !reset []
+  selenium:
+    image: selenium/standalone-chrome:latest
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: "1"
+      SE_NODE_SESSION_TIMEOUT: "120"
+      SE_SESSION_REQUEST_TIMEOUT: "180"
+    networks: [frontend]

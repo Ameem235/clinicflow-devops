@@ -1,0 +1,2 @@
+control_instance_id = "i-0123456789abcdef0"
+# admin_cidr        = "203.0.113.10/32"   # your own IP, to lock the dashboards down

@@ -1,0 +1,26 @@
+# Docker Engine + compose + buildx from the Ubuntu archive.
+- name: Install Docker
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, docker-buildx]
+    state: present
+    update_cache: true
+
+- name: Docker daemon settings (log rotation)
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }
+    mode: "0644"
+  notify: restart docker
+
+- name: Start Docker on boot
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Let the login user run docker
+  ansible.builtin.user:
+    name: "{{ ansible_user | default('ubuntu') }}"
+    groups: docker
+    append: true

@@ -1,0 +1,25 @@
+# Sets up the control server (the EC2 instance you created): Docker, Terraform,
+# kubectl, minikube, Trivy, Jenkins and SonarQube.
+# Run on the control server itself:  ansible-playbook playbooks/control.yml
+- name: Control server
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    control_user: ubuntu
+    swap_size_mb: 4096
+  pre_tasks:
+    - name: Public IP of this server (from EC2 metadata)
+      ansible.builtin.shell: |
+        T=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+        curl -s -H "X-aws-ec2-metadata-token: $T" http://169.254.169.254/latest/meta-data/public-ipv4
+      register: ip
+      changed_when: false
+    - ansible.builtin.set_fact:
+        public_ip: "{{ ip.stdout }}"
+  roles:
+    - common
+    - docker
+    - devtools
+    - minikube
+    - jenkins

@@ -1,0 +1,89 @@
+# Single-node Kubernetes (minikube, docker driver) that the pipeline deploys to.
+- name: socat (exposes the cluster's NodePort on the server's public port)
+  ansible.builtin.apt:
+    name: socat
+    state: present
+
+- name: minikube systemd service (starts the cluster on boot)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/minikube.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=minikube Kubernetes cluster
+      After=docker.service
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      User={{ control_user }}
+      Environment=HOME=/home/{{ control_user }}
+      ExecStart=/usr/local/bin/minikube start --driver=docker --memory={{ minikube_memory }} --cpus={{ minikube_cpus }} --addons=metrics-server
+      ExecStop=/usr/local/bin/minikube stop
+      TimeoutStartSec=900
+
+      [Install]
+      WantedBy=multi-user.target
+  register: unit
+
+- name: Start minikube
+  ansible.builtin.systemd:
+    name: minikube
+    enabled: true
+    state: started
+    daemon_reload: "{{ unit.changed }}"
+
+- name: Kubeconfig with embedded certificates (for Jenkins)
+  ansible.builtin.command: kubectl config view --flatten --minify
+  become: true
+  become_user: "{{ control_user }}"
+  register: kubeconfig
+  changed_when: false
+
+- name: Jenkins kube folder
+  ansible.builtin.file:
+    path: /var/jenkins_home/.kube
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+
+- name: Install kubeconfig for Jenkins
+  ansible.builtin.copy:
+    dest: /var/jenkins_home/.kube/config
+    content: "{{ kubeconfig.stdout }}\n"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+
+- name: Minikube IP
+  ansible.builtin.command: >-
+    docker inspect minikube --format '{% raw %}{{ (index .NetworkSettings.Networks "minikube").IPAddress }}{% endraw %}'
+  register: mk_ip
+  changed_when: false
+
+- name: Forward public port {{ k8s_public_port }} to the frontend NodePort
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/clinicflow-k8s-proxy.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Expose ClinicFlow (minikube NodePort) on port {{ k8s_public_port }}
+      After=minikube.service
+      Requires=minikube.service
+
+      [Service]
+      ExecStart=/usr/bin/socat TCP-LISTEN:{{ k8s_public_port }},fork,reuseaddr TCP:{{ mk_ip.stdout }}:30080
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+  register: proxy_unit
+
+- name: Start the port forward
+  ansible.builtin.systemd:
+    name: clinicflow-k8s-proxy
+    enabled: true
+    state: "{{ 'restarted' if proxy_unit.changed else 'started' }}"
+    daemon_reload: "{{ proxy_unit.changed }}"

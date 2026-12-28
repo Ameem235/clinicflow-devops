@@ -1,0 +1,93 @@
+# Jenkins + SonarQube as containers on the control server.
+- name: CI/CD folder
+  ansible.builtin.file:
+    path: "{{ cicd_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check the secrets file you create by hand (passwords/tokens never go in git)
+  ansible.builtin.stat:
+    path: "{{ cicd_dir }}/jenkins.env"
+  register: secrets
+
+- name: Stop if the secrets file is missing
+  ansible.builtin.fail:
+    msg: |
+      Create {{ cicd_dir }}/jenkins.env first (see README, "Secrets"):
+        JENKINS_ADMIN_PASSWORD=...
+        DOCKERHUB_TOKEN=...
+        SONAR_TOKEN=...      (can be added after SonarQube is up)
+  when: not secrets.stat.exists
+
+- name: Folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.owner | default('root') }}"
+    mode: "0755"
+  loop:
+    - { path: "{{ cicd_dir }}/jenkins" }
+    - { path: /var/jenkins_home, owner: "1000" }
+    - { path: /var/jenkins_home/.ssh, owner: "1000" }
+    - { path: /var/jenkins_home/.kube, owner: "1000" }
+
+- name: Jenkins image files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../jenkins/{{ item }}"
+    dest: "{{ cicd_dir }}/jenkins/{{ item }}"
+    mode: "0644"
+  loop: [Dockerfile, plugins.txt]
+
+- name: Docker group id (for the socket inside the Jenkins container)
+  ansible.builtin.command: stat -c %g /var/run/docker.sock
+  register: docker_gid_out
+  changed_when: false
+
+- name: Keep a generated SonarQube database password
+  ansible.builtin.shell: |
+    f={{ cicd_dir }}/.sonar_db_password
+    [ -s "$f" ] || (openssl rand -hex 16 > "$f" && chmod 600 "$f")
+    cat "$f"
+  register: sonar_pw
+  changed_when: false
+  no_log: true
+
+- name: Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ cicd_dir }}/docker-compose.yml"
+    mode: "0600"
+  vars:
+    docker_gid: "{{ docker_gid_out.stdout }}"
+    sonar_db_password: "{{ sonar_pw.stdout }}"
+
+- name: Jenkins configuration as code
+  ansible.builtin.template:
+    src: casc.yaml.j2
+    dest: /var/jenkins_home/casc.yaml
+    owner: "1000"
+    group: "1000"
+    mode: "0644"
+  register: casc
+
+- name: SSH key Jenkins uses to deploy to the app server
+  ansible.builtin.copy:
+    src: "/home/{{ control_user }}/.ssh/{{ item }}"
+    dest: "/var/jenkins_home/.ssh/{{ item }}"
+    remote_src: true
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  loop: [clinicflow, clinicflow.pub]
+
+- name: Build and start Jenkins and SonarQube
+  community.docker.docker_compose_v2:
+    project_src: "{{ cicd_dir }}"
+    build: always
+    state: present
+  register: cicd
+
+- name: Reload Jenkins config when it changed
+  ansible.builtin.command: docker compose -f {{ cicd_dir }}/docker-compose.yml restart jenkins
+  when: casc.changed and not cicd.changed

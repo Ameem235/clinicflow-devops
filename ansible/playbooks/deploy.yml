@@ -1,0 +1,45 @@
+# Deploys a given image tag to the app server. Jenkins runs this on every main-branch build:
+#   ansible-playbook playbooks/deploy.yml -e image_tag=<tag>
+- name: Deploy ClinicFlow containers
+  hosts: app
+  become: true
+  tasks:
+    - name: Keep the compose file current
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../docker-compose.yml"
+        dest: "{{ app_dir }}/docker-compose.yml"
+        mode: "0644"
+
+    - name: Set image tag and registry user
+      ansible.builtin.lineinfile:
+        path: "{{ app_dir }}/.env"
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+      loop:
+        - { key: IMAGE_TAG, value: "{{ image_tag }}" }
+        - { key: DOCKERHUB_USER, value: "{{ dockerhub_user }}" }
+
+    - name: Pull images and (re)start the stack
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_dir }}"
+        pull: always
+        build: never
+        state: present
+        remove_orphans: true
+        wait: true
+        wait_timeout: 300
+
+    - name: Wait until the API is ready
+      ansible.builtin.uri:
+        url: http://localhost:5000/ready
+      register: ready
+      until: ready.status == 200
+      retries: 30
+      delay: 5
+
+    - name: Remove old images
+      community.docker.docker_prune:
+        images: true
+        images_filters:
+          dangling: false
+          until: 72h

@@ -1,0 +1,11 @@
+# Shared settings for every server.
+project_name: clinicflow
+repo_url: "https://github.com/{{ github_user }}/clinicflow-devops.git"
+github_user: CHANGE_ME
+dockerhub_user: CHANGE_ME
+image_tag: latest
+timezone: Asia/Karachi
+swap_size_mb: 2048
+app_dir: /opt/clinicflow
+monitoring_dir: /opt/monitoring
+node_exporter_version: "1.9.1"

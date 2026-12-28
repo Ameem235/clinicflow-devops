@@ -1,0 +1,39 @@
+# Configures the servers Terraform created. Run from the control server after `terraform apply`:
+#   ansible-playbook playbooks/site.yml
+- name: Base setup for app and monitoring servers
+  hosts: app:monitoring
+  become: true
+  roles:
+    - common
+    - docker
+    - node_exporter
+
+- name: Control server - node exporter and an inventory copy for Jenkins
+  hosts: control
+  become: true
+  roles:
+    - node_exporter
+  tasks:
+    - name: Inventory for Jenkins (same servers, Jenkins' copy of the SSH key)
+      ansible.builtin.shell: >
+        sed 's#ansible_ssh_private_key_file=.*#ansible_ssh_private_key_file=/var/jenkins_home/.ssh/clinicflow#'
+        {{ inventory_file }} > /var/jenkins_home/clinicflow-inventory.ini &&
+        chown 1000:1000 /var/jenkins_home/clinicflow-inventory.ini
+      changed_when: true
+
+- name: App server
+  hosts: app
+  become: true
+  roles:
+    - app
+
+- name: Monitoring server
+  hosts: monitoring
+  become: true
+  vars:
+    repo_root: "{{ playbook_dir }}/../.."
+  roles:
+    - monitoring
+
+- name: First deployment of the app
+  ansible.builtin.import_playbook: deploy.yml
